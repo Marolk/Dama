@@ -178,6 +178,7 @@ static Result choose(const Board&b,int side,int milliseconds,int maxDepth=64){
  if(legal.size()==1)return {legal[0],1,0,0};
  Remontada::Session search(deadline);search.setRoot(b,side);
  Result done{legal.front(),0,evaluate(b,side),0};
+ int used=1;
  vector<Root> roots;roots.reserve(legal.size());
  try{
   for(const auto&m:legal){search.check();auto child=applyMove(b,m);roots.push_back({m,child,pressure(b,child,side,m),abs(b.a[m.from])==1&&abs(child.a[m.to])==2});}
@@ -200,4 +201,98 @@ static Result choose(const Board&b,int side,int milliseconds,int maxDepth=64){
  }catch(const Remontada::Timeout&){}
  done.nodes=search.nodes;return done;
 }
+
+#ifndef DAMA_EMBEDDED
+// Android only. Every worker owns its own move-ordering table and search state.
+// The first (previous best) root establishes a score bound; other roots run
+// concurrently. No partial iteration may replace the last complete result.
+struct ParallelResult { Result result; int workers=1; };
+static ParallelResult chooseParallel(const Board&b,int side,int ms,int requested,int maxDepth=64,bool adaptive=false){
+ const auto now=Clock::now();
+ const auto deadline=now+chrono::milliseconds(clamp(ms,50,20000));
+ const auto legal=moves(b,side);
+ if(legal.empty())return {};
+ const int available=max(1,int(thread::hardware_concurrency()));
+ const int threads = min({max(1,requested),available,4,int(legal.size())});
+ if(legal.size()==1)return {{legal[0],1,0,0},1};
+ if(threads<=1&&!adaptive)return {Defender::choose(b,side,ms,maxDepth),1};
+ Result done{legal.front(),0,evaluate(b,side),0};
+ int used=1;
+ vector<Root> roots;roots.reserve(legal.size());
+ vector<unique_ptr<Remontada::Session>> sessions;sessions.reserve(threads);
+ for(int i=0;i<threads;i++){
+  sessions.push_back(make_unique<Remontada::Session>(deadline));
+  sessions.back()->setRoot(b,side);
+ }
+ try{
+  for(const auto&m:legal){
+   sessions.front()->check();
+   auto child=applyMove(b,m);
+   roots.push_back({m,child,pressure(b,child,side,m),abs(b.a[m.from])==1&&abs(child.a[m.to])==2});
+  }
+  stable_sort(roots.begin(),roots.end(),[](const Root&a,const Root&b){return a.pressure>b.pressure;});
+  vector<int> scores(roots.size());
+  uint64_t previousBest=0;int stable=0;
+  for(int d=1;d<=maxDepth;++d){
+   auto& lead=*sessions.front();
+   lead.check();
+   const auto& first=roots.front();
+   const int floor=scores[0]=-lead.search(first.child,-side,d-1,-INF,INF,1,3,first.move.caps.empty(),first.crown);
+   atomic<size_t> next{1};
+   atomic<bool> stop{false};
+   auto worker=[&](int w){
+    auto &session=*sessions[w];
+    try{
+     while(!stop.load(memory_order_relaxed)){
+      const size_t i=next.fetch_add(1,memory_order_relaxed);
+      if(i>=roots.size())break;
+      session.check();
+      const auto &r=roots[i];
+      int score=-session.search(r.child,-side,d-1,-INF,-floor,1,3,r.move.caps.empty(),r.crown);
+      if(score==floor&&d>=4&&r.pressure>first.pressure)
+       score=-session.search(r.child,-side,d-1,-INF,INF,1,3,r.move.caps.empty(),r.crown);
+      scores[i]=score;
+     }
+    }catch(const Remontada::Timeout&){stop.store(true,memory_order_relaxed);}
+   };
+   vector<thread> workers;workers.reserve(threads-1);
+   try {
+    for(int w=1;w<threads;w++)workers.emplace_back(worker,w);
+   }catch(const system_error&){
+    // If the device refuses another worker, keep searching with the
+    // threads already started and report the lower effective count.
+   }
+   worker(0);
+   for(auto &t:workers)t.join();
+   used=max(used,1+int(workers.size()));
+   if(stop.load(memory_order_relaxed))break;
+   lead.check();
+   int best=floor;size_t bestId=0;
+   for(size_t i=1;i<roots.size();i++)
+    if(scores[i]>best||(scores[i]==best&&d>=4&&roots[i].pressure>roots[bestId].pressure)){best=scores[i];bestId=i;}
+   done={roots[bestId].move,d,best,0};
+   const uint64_t mk=moveKey(done.best);
+   stable=mk==previousBest?stable+1:1;
+   previousBest=mk;
+   rotate(roots.begin(),roots.begin()+bestId,roots.begin()+bestId+1);
+   if(abs(best)>MATE-MAXPLY)break;
+   // Early exit only for a clear, stable advantage at completed depth.
+   // Narrow-window rechecks verify the separation versus ALL alternatives;
+   // never treat a fail-low bound as an exact runner-up value.
+   if(adaptive&&d>=6&&stable>=3&&best>=150&&Clock::now()-now<chrono::milliseconds(750)){
+    const int limit=best-110;bool clear=true;
+    for(size_t i=1;i<roots.size();i++){
+     if(Clock::now()-now>=chrono::milliseconds(750)){clear=false;break;}
+     const auto&r=roots[i];
+     const int rival=-lead.search(r.child,-side,d-1,-limit,-limit+1,1,3,r.move.caps.empty(),r.crown);
+     if(rival>=limit){clear=false;break;}
+    }
+    if(clear&&Clock::now()-now<chrono::milliseconds(750))break;
+   }
+  }
+ }catch(const Remontada::Timeout&){}
+ for(const auto &s:sessions)done.nodes+=s->nodes;
+ return {done,used};
+}
+#endif
 } // namespace Defender

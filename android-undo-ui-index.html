@@ -305,6 +305,16 @@ body { background: radial-gradient(ellipse at 50% 0,#3b3026 0,transparent 60%),#
             <button class="seg-btn remontada-btn" id="diff-7" aria-pressed="false" onclick="setDiff(7)">😈 الشيطان الأعظم — REMONTADA</button>
         </div>
 
+        <div id="defender-cpu-options" hidden>
+            <label id="defender-cpu-label" class="section-label" for="defender-threads">🛡️ أنوية المدافع</label>
+            <select id="defender-threads" style="background:#18130e;color:#f3ece2;border:1px solid #d4b07b;border-radius:9px;padding:8px;width:100%">
+                <option value="0">تلقائي / Auto</option>
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="4">4 — Turbo</option>
+            </select>
+            <p id="defender-cpu-status" role="status" style="font-size:.78rem;color:#d4b07b"></p>
+        </div>
         <p id="impossible-note" class="impossible-note" hidden>كيقلب على التضحيات والفخاخ والضدّات. هادي توقعات البحث، ماشي ضمان الربح. وقت التفكير كيبقى حسب الاختيار ديالك.</p>
         <p id="remontada-note" class="remontada-note" hidden></p>
         <!-- خيار تحديد من يبدأ الطرح -->
@@ -508,6 +518,8 @@ function setDiff(d) {
 
 function updateDifficultyHint() {
     updateRemontadaHint();
+    document.getElementById("defender-cpu-options").hidden=difficultyLevel!==8;
+    document.getElementById("defender-cpu-label").textContent=currentLang==="fr"?"🛡️ Défenseur : cœurs CPU":"🛡️ أنوية المدافع";
     document.getElementById('diff-6').textContent = currentLang==='fr' ? 'Impossible — pièges et sacrifices' : 'المستحيل — فخاخ وتضحيات';
     const note=document.getElementById('impossible-note');
     note.hidden = difficultyLevel!==6;
@@ -520,7 +532,7 @@ function updateRemontadaHint() {
     const note=document.getElementById('remontada-note');
     note.hidden=![7,8].includes(difficultyLevel);
     if (difficultyLevel===8) {
-        note.textContent=fr ? "Défenseur : pression, sacrifices calculés et finale la plus courte trouvée. Automatique : jusqu’à 10 secondes." : "المدافع: كيضيّق الاختيارات، كيحسب التضحية، وكيختار أقصر ربح لقا فالبحث. تلقائياً: حتى لـ10 ثواني.";
+        note.textContent=fr ? "Défenseur : pression, sacrifices calculés et finale la plus courte trouvée. Auto : joue immédiatement si le coup est forcé ; jusqu’à 10 secondes si nécessaire." : "المدافع: كيضيّق الاختيارات، كيحسب التضحية، وكيختار أقصر ربح لقا فالبحث. الوقت التلقائي: النقلة الإجبارية دغيا، ووضعية صعيبة حتى لـ10 ثواني.";
         return;
     }
     note.textContent=fr ? 'Pièges, prises forcées et promotions. À évaluation égale, préfère une remontée tactique vérifiée. Aucun handicap volontaire ; la profondeur dépend du temps choisi.' : 'فخاخ، أكل إجباري وترقية. إلا كانت الخطط بنفس التقييم، كيختار التضحية المحسوبة والريمونتادا. بلا خسارة متعمدة؛ عمق الحساب حسب الوقت المختار.';
@@ -1099,12 +1111,28 @@ function orderMovesAdvanced(moves, b, player, ply, ttBestMove) {
 }
 
 
+function defenderWorkerBudget(value, thermal) {
+ return thermal>=3 ? 1 : Math.min(thermal>=2?2:4, [1,2,4].includes(value)?value:2);
+}
+function getDefenderWorkerBudget() {
+ let thermal=0;
+ try { thermal=window.DamaNative?.defenderThermalStatus?.() || 0; } catch (_) {}
+ const value=Number(document.getElementById('defender-threads').value);
+ const workers=defenderWorkerBudget(value,thermal);
+ const capped=workers<(value||2);
+ document.getElementById('defender-cpu-status').textContent=currentLang==='fr'
+  ? `Recherche : ≤ ${workers} fil(s)${capped?' · limite thermique':''}`
+  : `الحساب: حتى ${workers} خيوط${capped?' · نقصنا العدد على ودّ السخونية':''}`;
+ return workers;
+}
+
 // Native C++ engine bridge: the HTML is only the visual board; AI runs in C++.
 function makeAIMove() {
  if (!window.DamaNative) { isAiThinking=false; alert('محرك C++ غير متاح. التطبيق لا يستعمل ذكاء JavaScript بديل.'); updateStatus(); return; }
  if (isGameOver || isEditing || currentPlayer !== P2) return;
  const flat=board.flat();
- window.DamaNative.solve(nativeRequestGeneration + '|' + [BOARD_SIZE,P2,(Number(document.getElementById('ai-time').value)||(difficultyLevel===8?10000:3000)),difficultyLevel,...flat].join(' '));
+ const selectedTime=Number(document.getElementById('ai-time').value);
+ window.DamaNative.solve(nativeRequestGeneration + '|' + [BOARD_SIZE,P2,(selectedTime||(difficultyLevel===8?10000:3000)),difficultyLevel,...flat,...(difficultyLevel===8?[getDefenderWorkerBudget(),Number(selectedTime===0)]:[])].join(' '));
 }
 window.damaNativeResult=function(envelope){
  try {
@@ -1121,6 +1149,11 @@ window.damaNativeResult=function(envelope){
   lastSearchDepth=parts[i++]||0;
   if(parts.length < i+4) throw new Error('Native engine protocol outdated: install the updated APK');
   const candidate=legalMoves.find(m=>m.fromRow*BOARD_SIZE+m.fromCol===from && m.toRow*BOARD_SIZE+m.toCol===to && m.captures.length===caps.length && m.captures.every((c,j)=>c.r*BOARD_SIZE+c.c===caps[j]) && (!num || (m.steps.length===pathLen && m.steps.every((step,j)=>step.landR*BOARD_SIZE+step.landC===path[j]))));
+  if(parts.at(-1)===8 && parts.length>=i+7){
+   const workers=parts[i+4],ms=parts[i+5];
+   const status=document.getElementById('defender-cpu-status');
+   status.textContent+=(currentLang==='fr'?' · Utilisés : ':' · تخدمو: ')+workers+' · '+ms+' ms';
+  }
   if (!candidate) throw new Error('Native move not in legal moves');
   isAiThinking=false;executeMoveStepByStep(candidate);
  }catch(err){console.error(err);isAiThinking=false;updateStatus();alert('خطأ محرك C++: '+err.message);}
@@ -1171,7 +1204,7 @@ function saveUserGame() {
     const settings = {preset:currentPreset, rotation:currentRotation, mode:gameMode, difficulty:difficultyLevel,
         lang:currentLang, startingPlayer, p1:document.getElementById('picker-p1').value,
         p2:document.getElementById('picker-p2').value, customPieceColors, colorOpen:isColorOpen,
-        aiTime:time ? Number(time.value) : null};
+        aiTime:time ? Number(time.value) : null, defenderThreads:Number(document.getElementById("defender-threads").value)};
     try {
         const text = JSON.stringify({version:1, settings, game:stableSavedGame});
         if (text !== lastSavedText) { localStorage.setItem(DAMA_SAVE_KEY, text); lastSavedText = text; }
@@ -1208,6 +1241,7 @@ async function startSavedGame() {
     [P1,P2].forEach(p => document.getElementById(p === P1 ? 'start-p1' : 'start-p2').classList.toggle('active', p === startingPlayer));
     const time = document.getElementById('ai-time');
     if (time && [0,500,1000,2000,3000,6000,10000,15000,20000].includes(s.aiTime)) time.value = String(s.aiTime);
+    document.getElementById("defender-threads").value=String([0,1,2,4].includes(s.defenderThreads)?s.defenderThreads:0);
     if (s.customPieceColors === true && /^#[0-9a-f]{6}$/i.test(s.p1) && /^#[0-9a-f]{6}$/i.test(s.p2)) {
         document.getElementById('picker-p1').value = s.p1;
         document.getElementById('picker-p2').value = s.p2;
@@ -1258,6 +1292,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveU
 window.addEventListener('pagehide', saveUserGame);
 const savedTimeControl = document.getElementById('ai-time');
 if (savedTimeControl) savedTimeControl.addEventListener('change', saveUserGame);
+document.getElementById('defender-threads').addEventListener('change',()=>{document.getElementById('defender-cpu-status').textContent='';saveUserGame();});
 
 startSavedGame();
 

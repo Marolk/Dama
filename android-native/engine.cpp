@@ -7,6 +7,7 @@
 #include <future>
 #include <iostream>
 #include <mutex>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -279,14 +280,22 @@ static string solve(const string&input){
  istringstream ss(input);Board b;int side=0,ms=2900,threads=4;
  if(!(ss>>b.n>>side>>ms>>threads)||!(b.n==8||b.n==10)||abs(side)!=1)return "ERROR invalid header";
  for(int i=0;i<b.n*b.n;i++){int v;if(!(ss>>v)||v<-2||v>2)return "ERROR invalid board";b.a[i]=v;}
- b.bits();if(moves(b,side).empty())return "ERROR no legal moves";auto r=threads==8?Defender::choose(b,side,ms):threads==7?Remontada::choose(b,side,ms).result:(threads==6?TrapMaster::choose(b,side,ms):choose(b,side,ms,threads));
+ int requested=1,adaptive=0;ss>>requested>>adaptive;
+ b.bits();if(moves(b,side).empty())return "ERROR no legal moves";
+ const auto started=Clock::now();
+ int workers=1;Result r;
+ if(threads==8){auto parallel=Defender::chooseParallel(b,side,ms,clamp(requested,1,4),64,adaptive==1);r=parallel.result;workers=parallel.workers;}
+ else if(threads==7)r=Remontada::choose(b,side,ms).result;
+ else if(threads==6)r=TrapMaster::choose(b,side,ms);
+ else r=choose(b,side,ms,threads);
  ostringstream out;out<<r.best.from<<' '<<r.best.to<<' '<<r.best.caps.size();for(int x:r.best.caps)out<<' '<<x;
  out<<' '<<r.best.path.size();for(int x:r.best.path)out<<' '<<x;
  out<<' '<<r.depth<<' '<<r.score<<' '<<r.nodes;
  int offered=threads>=6?TrapMaster::offeredPieces(b,side,r.best):0;
  // A searched sacrifice is a tactical estimate, never a claim of exhaustive proof.
  out<<' '<<(offered?(r.score>0?1:2):0)<<' '<<offered;
- if(threads>=7&&threads<=8)out<<' '<<threads; // Explicit dispatch marker; existing response fields stay unchanged.
+ if(threads==8)out<<' '<<workers<<' '<<chrono::duration_cast<chrono::milliseconds>(Clock::now()-started).count();
+ if(threads>=7&&threads<=8)out<<' '<<threads; // Dispatch marker remains last.
  return out.str();
 }
 #ifndef DAMA_JNI

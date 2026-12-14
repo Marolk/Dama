@@ -161,6 +161,24 @@ const path = require('node:path');
   assert.equal(await page.evaluate(()=>Number(window.lastNativePayload.split('|')[1].trim().split(/\s+/)[3])),level);
   if(level===7||level===8)assert.equal(await page.evaluate(()=>window.lastNativeAnswer.trim().split(/\s+/).at(-1)),String(level));
  }
+ // Native Defender: 4 requested when cool, reduced to 2/1 when hot.
+ assert.deepEqual(await page.evaluate(()=>[0,2,3].map(thermal=>defenderWorkerBudget(4,thermal))),[4,2,1]);
+ assert.equal(await page.evaluate(()=>defenderWorkerBudget(0,0)),2);
+ await page.evaluate(()=>{
+  setDiff(8);window.DamaNative.defenderThermalStatus=()=>3;
+  document.getElementById('ai-time').value='0';
+  document.getElementById('defender-threads').value='4';
+  cancelPendingAnimation();moveHistory=[];BOARD_SIZE=8;
+  board=Array.from({length:8},()=>Array(8).fill(0));
+  board[2][5]=-1;board[3][4]=1;
+  currentPlayer=P2;gameMode='ai';isEditing=false;isGameOver=false;isAnimating=false;isAiThinking=true;
+  updateLegalMoves();renderBoard();updateStatus();makeAIMove();
+ });
+ await page.waitForFunction(()=>!isAiThinking&&!isAnimating&&currentPlayer===P1);
+ assert.deepEqual(await page.evaluate(()=>window.lastNativePayload.split('|')[1].trim().split(/\s+/).slice(-2).map(Number)),[1,1]);
+ assert.match(await page.locator('#defender-cpu-status').textContent(),/1.*ms/);
+ assert.equal(await page.locator('#defender-cpu-options').isVisible(),true);
+ await page.evaluate(()=>setDiff(7));
  await page.locator('#diff-7').screenshot({path:'dama-remontada-button.png'});
  assert.equal(await page.locator('#remontada-note').isVisible(),true);
  console.log('PASS all six difficulty buttons dispatch to the actual native engine; REMONTADA has strategy 7.');
