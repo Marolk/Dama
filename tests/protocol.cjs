@@ -16,6 +16,12 @@ let seed=74891;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;r
   cases.push(wire(initial(n),1));
   for(let i=0;i<100;i++){let b=Array.from({length:n},()=>Array(n).fill(0));for(let r=0;r<n;r++)for(let c=0;c<n;c++)if((r+c)%2===parity&&random()<.2)b[r][c]=[1,-1,2,-2][Math.floor(random()*4)];let side=i%2?1:-1;const input=wire(b,side);cases.push(input);assert.deepEqual(moveset(ask(input).moves),moveset(oracle(b,side)));}
  }
+ const choice=Array.from({length:8},()=>Array(8).fill(0));
+ for(const [i,v] of [[40,1],[42,1],[33,-1],[35,-1],[21,-1]])choice[i>>3][i%8]=v;
+ const routes=ask(wire(choice,1)).moves;
+ assert.deepEqual(routes.map(m=>m.captures.length).sort(),[1,1,2]);
+ assert.ok(!routes.some(m=>m.toRow===3&&m.toCol===4));
+ cases.push(wire(choice,1));
  const native=spawnSync('./build/engine-cli',{input:cases.join('\n')+'\n',encoding:'utf8',maxBuffer:30e6});assert.equal(native.status,0,native.stderr);
  native.stdout.trim().split('\n').forEach((line,i)=>assert.deepEqual(JSON.parse(line),ask(cases[i])));
  for(const n of [8,10]){const b=initial(n);const r=ask(wire(b,1,1,150,30));assert.ok(r.elapsedMs<800);assert.ok(moveset(r.moves).includes(canonical(r.best)));console.log(`WASM ${n}x${n}: ${r.elapsedMs} ms, depth ${r.depth}, ${r.nodes} nodes`);}
@@ -25,14 +31,14 @@ let seed=74891;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;r
  // Both native strategies are compiled into WASM; never map REMONTADA to level 5.
  const rem=Array.from({length:8},()=>Array(8).fill(0));
  for(const [i,v] of [[3,-1],[17,1],[19,-1],[23,-1],[24,2],[26,-1],[30,-1],[49,-1],[60,1]])rem[Math.floor(i/8)][i%8]=v;
- for(const strategy of [6,7]) {
+ for(const strategy of [6,7,8]) {
   const r=ask(wire(rem,1,1,1000,30)+' '+strategy);
   assert.equal(r.strategy,strategy);assert.equal(r.best.fromRow*8+r.best.fromCol,17);assert.equal(r.best.toRow*8+r.best.toCol,10);
   const h=ask(wire(rem,1)).hash;assert.equal(ask(wire(rem,1,1,100,30,[h,h])+' '+strategy).draw,true);
  }
- console.log('WASM strategies 6/7, real tactical sacrifice, and root repetition passed');
+ console.log('WASM strategies 6/7/8, real tactical sacrifice, and root repetition passed');
  const full=ask(wire(initial(10),-1,1,2600,30));assert.ok(full.elapsedMs<3500);console.log(`WASM full budget: ${full.elapsedMs} ms, depth ${full.depth}, nodes ${full.nodes}`);
  const hash=ask(wire(initial(8),1)).hash;assert.equal(ask(wire(initial(8),1,1,100,5,[hash,hash])).draw,true);
  assert.ok(ask('bad').error);
- console.log(`${cases.length} native/WASM comparisons, 400 original-rule comparisons passed`);
+ console.log(`${cases.length} native/WASM comparisons, 400 independent-rule comparisons passed`);
 })();

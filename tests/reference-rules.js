@@ -1,4 +1,4 @@
-// Original UI rule generator, retained ONLY as regression oracle.
+// Independent JavaScript regression oracle for compulsory captures.
 let BOARD_SIZE=10;
 function getAllLegalMoves(b, player, isSearch = false) {
     let captureMoves = [], normalMoves = [];
@@ -11,15 +11,7 @@ function getAllLegalMoves(b, player, isSearch = false) {
             else if (captureMoves.length === 0) normalMoves.push(...getNormalMovesForPiece(b, r, c, p));
         }
     }
-    if (captureMoves.length > 0) {
-        let maxCapCount = 0;
-        for (let i = 0; i < captureMoves.length; i++) {
-            if (captureMoves[i].captures.length > maxCapCount) {
-                maxCapCount = captureMoves[i].captures.length;
-            }
-        }
-        return captureMoves.filter(m => m.captures.length === maxCapCount);
-    }
+    if (captureMoves.length > 0) return captureMoves;
     return normalMoves;
 }
 
@@ -44,7 +36,6 @@ function getNormalMovesForPiece(b, r, c, piece) {
 }
 
 function getCapturesForPiece(b, r, c, piece, alreadyCaptured, stepsSoFar, isSearch = false) {
-    if (alreadyCaptured.length >= 12) return [];
     const results = [], isKing = Math.abs(piece) === 2, player = piece > 0 ? 1 : -1, forwardDir = player > 0 ? -1 : 1;
     
     if (!isKing) {

@@ -22,7 +22,6 @@ static bool inside(int r,int c,int n){return r>=0&&c>=0&&r<n&&c<n;}
 static bool enemy(int a,int b){return a&&b&&((a>0)!=(b>0));}
 static const int DR[4]={-1,-1,1,1},DC[4]={-1,1,-1,1};
 static void captures(Board &b,int origin,int pos,int piece,vector<int>&taken,vector<int>&path,vector<Move>&out){
- if(taken.size()>=15){out.push_back({origin,pos,taken,path});return;}
  int r=pos/b.n,c=pos%b.n;bool king=abs(piece)==2;bool found=false;
  for(int d=0;d<4;d++){
   if(!king && DR[d]!=(piece>0?-1:1))continue;
@@ -49,10 +48,7 @@ static vector<Move> moves(Board b,int side){
   int v=b.a[p];if(!v||(v>0?1:-1)!=side)continue;
   vector<int> t,path;captures(b,p,p,v,t,path,cap);
  }
- if(!cap.empty()){
-  size_t mx=0;for(auto &m:cap)mx=max(mx,m.caps.size());
-  vector<Move> filtered;for(auto &m:cap)if(m.caps.size()==mx)filtered.push_back(m);return filtered;
- }
+ if(!cap.empty())return cap; // Any complete route; a quiet move is never legal here.
  for(int p=0;p<b.n*b.n;p++){
   int v=b.a[p];if(!v||(v>0?1:-1)!=side)continue;
   int r=p/b.n,c=p%b.n;
@@ -98,7 +94,7 @@ struct Result{Move best;int depth=0,score=0;uint64_t nodes=0;};
 static Result choose(Board b,int side,int milliseconds=2900,int threads=4){
  auto legal=moves(b,side);if(legal.empty())return {};
  if(legal.size()==1)return {legal[0],1,0,0};
- auto deadline=Clock::now()+chrono::milliseconds(max(50,min(milliseconds,2900)));
+ auto deadline=Clock::now()+chrono::milliseconds(max(50,min(milliseconds,20000)));
  Result result{legal[0],0,0,0};
  // Parallel root splitting: each worker owns its TT; completed iterations only are committed.
  for(int depth=1;depth<=64&&Clock::now()<deadline;depth++){
@@ -236,16 +232,19 @@ struct TacticalSearch {
   return best;
  }
 };
+// A defender must account for the shortest legal capture, not just the first enumerated route.
+static int minimumTaken(const vector<Move>& legal){
+ if(legal.empty())return 0;
+ size_t count=legal[0].caps.size();
+ for(const auto&m:legal)count=min(count,m.caps.size());
+ return int(count);
+}
 static int offeredPieces(const Board&b,int side,const Move&m){
  if(!m.caps.empty())return 0;
- auto replies=moves(applyMove(b,m),-side);
- if(replies.empty()||replies[0].caps.empty())return 0;
- auto before=moves(b,-side);
- if(!before.empty()&&before[0].caps.size()>=replies[0].caps.size())return 0;
- return int(replies[0].caps.size());
+ return max(0,minimumTaken(moves(applyMove(b,m),-side))-minimumTaken(moves(b,-side)));
 }
 static Result choose(const Board&b,int side,int milliseconds){
- const auto deadline=Clock::now()+chrono::milliseconds(clamp(milliseconds,50,2900));
+ const auto deadline=Clock::now()+chrono::milliseconds(clamp(milliseconds,50,20000));
  auto legal=moves(b,side);if(legal.empty())return {};
  TacticalSearch search(deadline);
  vector<int> bait;for(const auto &m:legal)bait.push_back(offeredPieces(b,side,m));
@@ -280,14 +279,14 @@ static string solve(const string&input){
  istringstream ss(input);Board b;int side=0,ms=2900,threads=4;
  if(!(ss>>b.n>>side>>ms>>threads)||!(b.n==8||b.n==10)||abs(side)!=1)return "ERROR invalid header";
  for(int i=0;i<b.n*b.n;i++){int v;if(!(ss>>v)||v<-2||v>2)return "ERROR invalid board";b.a[i]=v;}
- b.bits();if(moves(b,side).empty())return "ERROR no legal moves";auto r=threads==7?Remontada::choose(b,side,ms).result:(threads==6?TrapMaster::choose(b,side,ms):choose(b,side,ms,threads));
+ b.bits();if(moves(b,side).empty())return "ERROR no legal moves";auto r=threads==8?Defender::choose(b,side,ms):threads==7?Remontada::choose(b,side,ms).result:(threads==6?TrapMaster::choose(b,side,ms):choose(b,side,ms,threads));
  ostringstream out;out<<r.best.from<<' '<<r.best.to<<' '<<r.best.caps.size();for(int x:r.best.caps)out<<' '<<x;
  out<<' '<<r.best.path.size();for(int x:r.best.path)out<<' '<<x;
  out<<' '<<r.depth<<' '<<r.score<<' '<<r.nodes;
  int offered=threads>=6?TrapMaster::offeredPieces(b,side,r.best):0;
  // A searched sacrifice is a tactical estimate, never a claim of exhaustive proof.
  out<<' '<<(offered?(r.score>0?1:2):0)<<' '<<offered;
- if(threads==7)out<<' '<<7; // Explicit dispatch marker; existing response fields stay unchanged.
+ if(threads>=7&&threads<=8)out<<' '<<threads; // Explicit dispatch marker; existing response fields stay unchanged.
  return out.str();
 }
 #ifndef DAMA_JNI

@@ -85,14 +85,15 @@ public:
   // Ordering only: never reuse scores across different repetition histories.
   slot={key,bestMove};return best;
  }
+ void setRoot(const Board& b,int side){line[0]=TrapMaster::positionKey(b,side);}
  Style style(const Board& b,int side,const Move& m) {
   check();Style s;const auto child=applyMove(b,m);
   s.promotion=abs(b.a[m.from])==1&&abs(child.a[m.to])==2;
   const auto replies=moves(child,-side);
   if(!m.caps.empty()||replies.empty()||replies[0].caps.empty())return s;
   const auto oldReplies=moves(b,-side);
-  const int oldOffers=oldReplies.empty()?0:int(oldReplies[0].caps.size());
-  s.offered=max(0,int(replies[0].caps.size())-oldOffers);
+  const int oldOffers=TrapMaster::minimumTaken(oldReplies);
+  s.offered=max(0,TrapMaster::minimumTaken(replies)-oldOffers);
   if(!s.offered)return s;
   int minCounter=100,minSmall=1;
   // The tie-break uses the WORST reply, not the most cooperative opponent.
@@ -100,7 +101,8 @@ public:
    check();const auto after=applyMove(child,r);const int left=countPieces(after,side);
    minSmall=min(minSmall,int(left>=1&&left<=4));
    const auto counters=moves(after,side);
-   minCounter=min(minCounter,counters.empty()?0:int(counters[0].caps.size()));
+   int bestCounter=0;for(const auto& counter:counters)bestCounter=max(bestCounter,int(counter.caps.size()));
+   minCounter=min(minCounter,bestCounter);
   }
   s.counter=minCounter;s.smallArmy=minSmall;return s;
  }
@@ -136,7 +138,66 @@ public:
  }
 };
 static Analysis choose(const Board& b,int side,int milliseconds,int maxDepth=64) {
- Session s(Clock::now()+chrono::milliseconds(clamp(milliseconds,50,2900)));
+ Session s(Clock::now()+chrono::milliseconds(clamp(milliseconds,50,20000)));
  return s.run(b,side,maxDepth);
 }
 } // namespace Remontada
+
+// Defender: search every opponent route, including shorter captures. At equal
+// minimax value prefer forcing replies and narrowing the opponent's options.
+namespace Defender {
+using namespace TrapMaster;
+struct Root { Move move; Board child; int pressure; bool crown; };
+static int pressure(const Board& before,const Board& child,int side,const Move&m){
+ const auto replies=moves(child,-side);
+ if(replies.empty())return 10000;
+ int value=256-min(256,int(replies.size()));
+ if(!replies[0].caps.empty()){
+  value+=300;
+  if(m.caps.empty()&&minimumTaken(replies)>minimumTaken(moves(before,-side))){
+   // Award a sacrifice tie-break only if EVERY reply permits a material
+   // counter at least as valuable as what that particular reply takes.
+   bool paid=true;
+   for(const auto&r:replies){
+    int lost=0;for(int sq:r.caps)lost+=abs(child.a[sq])==2?380:100;
+    const auto after=applyMove(child,r);int recovered=0;
+    for(const auto&c:moves(after,side)){
+     int value=0;for(int sq:c.caps)value+=abs(after.a[sq])==2?380:100;
+     recovered=max(recovered,value);
+    }
+    if(recovered<lost){paid=false;break;}
+   }
+   if(paid)value+=150;
+  }
+ }
+ return value;
+}
+static Result choose(const Board&b,int side,int milliseconds,int maxDepth=64){
+ const auto deadline=Clock::now()+chrono::milliseconds(clamp(milliseconds,50,20000));
+ const auto legal=moves(b,side);if(legal.empty())return {};
+ if(legal.size()==1)return {legal[0],1,0,0};
+ Remontada::Session search(deadline);search.setRoot(b,side);
+ Result done{legal.front(),0,evaluate(b,side),0};
+ vector<Root> roots;roots.reserve(legal.size());
+ try{
+  for(const auto&m:legal){search.check();auto child=applyMove(b,m);roots.push_back({m,child,pressure(b,child,side,m),abs(b.a[m.from])==1&&abs(child.a[m.to])==2});}
+  stable_sort(roots.begin(),roots.end(),[](const Root&a,const Root&b){return a.pressure>b.pressure;});
+  for(int d=1;d<=maxDepth;++d){
+   int best=-INF;size_t bestId=0;
+   for(size_t i=0;i<roots.size();++i){
+    search.check();const auto &r=roots[i];
+    auto score=-search.search(r.child,-side,d-1,-INF,-best,1,3,r.move.caps.empty(),r.crown);
+    // A fail-low bound alone cannot prove an equal score for a style tie.
+    if(score==best&&d>=4&&r.pressure>roots[bestId].pressure)
+     score=-search.search(r.child,-side,d-1,-INF,INF,1,3,r.move.caps.empty(),r.crown);
+    if(score>best||(score==best&&d>=4&&r.pressure>roots[bestId].pressure)){best=score;bestId=i;}
+   }
+   search.check();
+   done={roots[bestId].move,d,best,search.nodes};
+   rotate(roots.begin(),roots.begin()+bestId,roots.begin()+bestId+1);
+   if(abs(best)>MATE-MAXPLY)break;
+  }
+ }catch(const Remontada::Timeout&){}
+ done.nodes=search.nodes;return done;
+}
+} // namespace Defender

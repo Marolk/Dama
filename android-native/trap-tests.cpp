@@ -7,7 +7,7 @@ static bool legalMove(const Board&b,int side,const Move&m){for(const auto &x:mov
 static Board sacrificeFixture(){Board b;b.n=8;for(int p:{3,19,23,26,30,49})b.a[p]=-1;for(int p:{17,60})b.a[p]=1;b.a[24]=2;b.bits();return b;}
 static void forcedCountercapture(const Board&b,const Move&m,int side){
  assert(m.caps.empty());auto after=applyMove(b,m);auto replies=moves(after,-side);assert(!replies.empty());
- for(const auto &r:replies){assert(r.caps.size()==1);auto counter=moves(applyMove(after,r),side);assert(!counter.empty());for(const auto &c:counter)assert(c.caps.size()==3);}
+ for(const auto &r:replies){assert(r.caps.size()==1);auto counter=moves(applyMove(after,r),side);assert(!counter.empty());assert(any_of(counter.begin(),counter.end(),[](const auto&c){return c.caps.size()==3;}));}
 }
 int main(){
  auto b=sacrificeFixture();assert(moves(b,1)[0].caps.empty());

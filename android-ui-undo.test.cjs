@@ -28,10 +28,12 @@ const path = require('node:path');
   assert(m,'legal move exists');
   await page.locator('#board .square').nth(m.fromRow*10+m.fromCol).click();
   await page.locator('#board .square').nth(m.toRow*10+m.toCol).click();
+  const dialog=page.locator('dialog[open]');
+  if(await dialog.count()) await dialog.locator('button').first().click();
   await page.waitForFunction(()=>!isAnimating);
  };
  assert.equal(await page.locator('#engine-online').isDisabled(),true);
- assert.equal(await page.locator('#ai-time').inputValue(),'3000');
+ assert.equal(await page.locator('#ai-time').inputValue(),'0');
  const initial=await state(); await play(); const afterOne=await state(); await play();
  await page.locator('#ui-btn-undo').click(); assert.deepEqual(await state(),afterOne);
  await page.locator('#ui-btn-undo').click(); assert.deepEqual(await state(),initial);
@@ -144,8 +146,8 @@ const path = require('node:path');
 
  // Every visible button must route its own difficulty to the real native engine.
  assert.equal(await page.locator('#diff-1').count(),0);
- assert.deepEqual(await page.locator('#diff-group button').evaluateAll(xs=>xs.map(x=>x.id)),['diff-2','diff-3','diff-4','diff-5','diff-6','diff-7']);
- for(const level of [2,3,4,5,6,7]) {
+ assert.deepEqual(await page.locator('#diff-group button').evaluateAll(xs=>xs.map(x=>x.id)),['diff-8','diff-3','diff-4','diff-5','diff-6','diff-7']);
+ for(const level of [8,3,4,5,6,7]) {
   await page.locator('#diff-'+level).click();
   assert.equal(await page.locator('#diff-group [aria-pressed="true"]').count(),1);
   await page.evaluate(()=>{
@@ -157,14 +159,14 @@ const path = require('node:path');
   });
   await page.waitForFunction(()=>!isAiThinking&&!isAnimating&&currentPlayer===P1,{},{timeout:10000});
   assert.equal(await page.evaluate(()=>Number(window.lastNativePayload.split('|')[1].trim().split(/\s+/)[3])),level);
-  if(level===7)assert.equal(await page.evaluate(()=>window.lastNativeAnswer.trim().split(/\s+/).at(-1)),'7');
+  if(level===7||level===8)assert.equal(await page.evaluate(()=>window.lastNativeAnswer.trim().split(/\s+/).at(-1)),String(level));
  }
  await page.locator('#diff-7').screenshot({path:'dama-remontada-button.png'});
  assert.equal(await page.locator('#remontada-note').isVisible(),true);
  console.log('PASS all six difficulty buttons dispatch to the actual native engine; REMONTADA has strategy 7.');
  await require('./tests/difficulty.cjs').runDifficultyTests(browser,'file://'+path.resolve(process.argv[2]));
  assert.deepEqual(errors,[]);
- console.log('PASS: visible Undo; repeated 2-player undo; double capture; promotion; actual C++ AI reply + two-ply undo; Offline/Online labels; 3-second default.');
+ console.log('PASS: visible Undo; repeated 2-player undo; double capture; promotion; actual C++ AI reply + two-ply undo; Offline/Online labels; automatic time budget.');
  await require('./persistence.test.cjs').runPersistenceTests(browser,'file://'+path.resolve(process.argv[2]));
  await require('./persistence.test.cjs').runPersistentProfileTest(chromium,'file://'+path.resolve(process.argv[2]));
  } finally {await browser.close();}

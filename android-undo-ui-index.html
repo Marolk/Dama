@@ -168,7 +168,7 @@ body { background: radial-gradient(ellipse at 50% 0,#3b3026 0,transparent 60%),#
     <div class="header">
         <div class="title-group">
             <h1 id="ui-title">Dama 15 — Trap Grandmaster</h1>
-            <p id="ui-subtitle">قانون أكل أكبر عدد إجباري • محرك Zobrist PVS</p>
+            <p id="ui-subtitle">الأكل إجباري • اختار أي مسار كامل • محرك Zobrist PVS</p>
         </div>
         <div style="display:flex; gap:4px;">
             <button class="q-btn" style="background:#333; padding:5px 9px;" onclick="setLang('ar')">ع</button>
@@ -282,17 +282,22 @@ body { background: radial-gradient(ellipse at 50% 0,#3b3026 0,transparent 60%),#
             <button class="seg-btn" id="engine-online" type="button" aria-pressed="false" disabled title="ما كاين حتى سيرفر مربوط حالياً">🌐 Online — غير متاح</button>
         </div>
         <p id="engine-connection" role="status" style="font-size:.78rem;color:#a39481;margin:0">Offline: محرك C++20 خدام محلياً. Online: غير متاح، ما كاين حتى سيرفر مربوط.</p>
-        <div class="section-label">😈 وقت التفكير (أقصى 3 ثواني)</div>
+        <div class="section-label">😈 وقت التفكير (حتى لـ20 ثانية)</div>
         <select id="ai-time" aria-label="وقت التفكير" style="background:#18130e;color:#f3ece2;border:1px solid #d4b07b;border-radius:9px;padding:10px;width:100%;font-size:1rem">
+            <option value="0" selected>تلقائي / Auto</option>
             <option value="500">0.5 ثانية</option>
             <option value="1000">1 ثانية</option>
             <option value="2000">2 ثواني</option>
-            <option value="3000" selected>3 ثواني — الافتراضي</option>
+            <option value="3000">3 ثواني</option>
+            <option value="6000">6 ثواني</option>
+            <option value="10000">10 ثواني</option>
+            <option value="15000">15 ثانية</option>
+            <option value="20000">20 ثانية</option>
         </select>
         <p style="font-size:.75rem;color:#a39481;margin:0">محرك بحث تكتيكي: كيقلب على الفخاخ والتضحيات المحسوبة، وكيحتافظ بعدة خطط بديلة. العمق الفعلي كيتبدل حسب الوضعية. ما كيضمنش الربح. يمكن الواجهة توقف لحظة أثناء الحساب.</p>
         <div class="section-label" id="ui-diff-label">مستوى القوة الحسابية:</div>
         <div class="segmented-control difficulty-grid" id="diff-group" role="group" aria-label="Niveau de difficulté">
-            <button class="seg-btn" id="diff-2" onclick="setDiff(2)">متوسط</button>
+            <button class="seg-btn" id="diff-8" onclick="setDiff(8)">🛡️ المدافع</button>
             <button class="seg-btn" id="diff-3" onclick="setDiff(3)">صعب</button>
             <button class="seg-btn" id="diff-4" onclick="setDiff(4)">ديمون</button>
             <button class="seg-btn devil-btn active" id="diff-5" onclick="setDiff(5)">إعجازي</button>
@@ -352,7 +357,7 @@ let alternativePlans = []; // candidate root moves from the last completed itera
 
 const i18n = {
     ar: {
-        dir: 'rtl', title: 'Dama 15 — Trap Grandmaster', subtitle: 'قانون أكل أكبر عدد إجباري • محرك Zobrist PVS',
+        dir: 'rtl', title: 'Dama 15 — Trap Grandmaster', subtitle: 'الأكل إجباري • اختار أي مسار كامل • محرك Zobrist PVS',
         turn: 'النوبة:', thinking: '🔥 كيحسب بعمق إعجازي...', moves: 'الحركات', depthLbl: 'العمق',
         p1Ai: 'أنت', p2Ai: 'Grandmaster AI', p1Local: 'لاعب 1', p2Local: 'لاعب 2',
         rem: 'باقين', cap: 'كلاو', editOn: '💾 إنهاء', editOff: '✏️ تعديل',
@@ -360,7 +365,7 @@ const i18n = {
         undo: '↶ رجوع حركة', winP1: 'مستحيل! تغلبتي على المحرك الإعجازي!', winP2: '🔥 المحرك الإعجازي حسم الطرح!'
     },
     fr: {
-        dir: 'ltr', title: 'Dames Grandmaster AI', subtitle: 'Prise maximale obligatoire • Moteur PVS',
+        dir: 'ltr', title: 'Dames Grandmaster AI', subtitle: 'Prise obligatoire — parcours au choix • Moteur PVS',
         turn: 'Tour :', thinking: '🔥 Calcul Grandmaster...', moves: 'Coups', depthLbl: 'Prof.',
         p1Ai: 'Vous', p2Ai: 'Grandmaster AI', p1Local: 'Joueur 1', p2Local: 'Joueur 2',
         rem: 'restants', cap: 'pris', editOn: '💾 Fin', editOff: '✏️ Editer',
@@ -491,9 +496,9 @@ function setMode(mode) {
 }
 
 function setDiff(d) {
-    if (![2,3,4,5,6,7].includes(d)) return;
+    if (![8,3,4,5,6,7].includes(d)) return;
     difficultyLevel = d;
-    [2, 3, 4, 5, 6, 7].forEach(v => {
+    [8, 3, 4, 5, 6, 7].forEach(v => {
         const btn=document.getElementById('diff-' + v);
         btn.classList.toggle('active',v===d);btn.setAttribute('aria-pressed',String(v===d));
     });
@@ -510,10 +515,14 @@ function updateDifficultyHint() {
 }
 function updateRemontadaHint() {
     const fr=currentLang==='fr';
-    const labels=fr ? ['Moyen','Difficile','Démon','Prodigieux','Impossible — pièges et sacrifices','😈 الشيطان الأعظم — REMONTADA'] : ['متوسط','صعب','ديمون','إعجازي','المستحيل — فخاخ وتضحيات','😈 الشيطان الأعظم — REMONTADA'];
-    [2,3,4,5,6,7].forEach((v,i)=>document.getElementById('diff-'+v).textContent=labels[i]);
+    const labels=fr ? ['🛡️ Défenseur','Difficile','Démon','Prodigieux','Impossible — pièges et sacrifices','😈 الشيطان الأعظم — REMONTADA'] : ['🛡️ المدافع','صعب','ديمون','إعجازي','المستحيل — فخاخ وتضحيات','😈 الشيطان الأعظم — REMONTADA'];
+    [8,3,4,5,6,7].forEach((v,i)=>document.getElementById('diff-'+v).textContent=labels[i]);
     const note=document.getElementById('remontada-note');
-    note.hidden=difficultyLevel!==7;
+    note.hidden=![7,8].includes(difficultyLevel);
+    if (difficultyLevel===8) {
+        note.textContent=fr ? "Défenseur : pression, sacrifices calculés et finale la plus courte trouvée. Automatique : jusqu’à 10 secondes." : "المدافع: كيضيّق الاختيارات، كيحسب التضحية، وكيختار أقصر ربح لقا فالبحث. تلقائياً: حتى لـ10 ثواني.";
+        return;
+    }
     note.textContent=fr ? 'Pièges, prises forcées et promotions. À évaluation égale, préfère une remontée tactique vérifiée. Aucun handicap volontaire ; la profondeur dépend du temps choisi.' : 'فخاخ، أكل إجباري وترقية. إلا كانت الخطط بنفس التقييم، كيختار التضحية المحسوبة والريمونتادا. بلا خسارة متعمدة؛ عمق الحساب حسب الوقت المختار.';
 }
 function toggleColorPanel() {
@@ -729,6 +738,35 @@ function renderCaptureTrail(boardEl) {
     info.textContent = currentLang==='fr' ? 'Dernière prise · '+who+' · suivez 0 → '+(points.length-1)+' (le tracé disparaît après 3 secondes).' : 'مسار آخر أكل · '+who+' · تبع الأرقام من 0 حتى '+(points.length-1)+' — الخط كيختافي بوحدو من بعد 3 ثواني.';
 }
 
+// Endpoint selection alone is ambiguous for some flying-king routes.
+function chooseCaptureRoute(routes) {
+    const fr=currentLang==='fr';
+    const dialog=document.createElement('dialog');
+    dialog.style.cssText='max-width:min(90vw,28rem);max-height:75vh;overflow:auto;background:#201813;color:#fff4df;border:2px solid #d4b07b;border-radius:12px;padding:14px';
+    dialog.setAttribute('aria-label',fr?'Choisir le parcours de prise':'اختار مسار الأكل');
+    const title=document.createElement('h3');
+    title.textContent=fr?'Choisir le parcours de prise':'اختار مسار الأكل';
+    dialog.append(title);
+    for(const move of routes) {
+        const button=document.createElement('button');
+        button.type='button';button.className='seg-btn';
+        button.style.cssText='display:block;width:100%;margin:8px 0;white-space:normal';
+        const cells=(move.steps||[]).map(step=>`(${step.landR+1}, ${step.landC+1})`).join(' → ');
+        button.textContent=(fr?'Prises : ':'الأكل: ')+move.captures.length+' · '+cells;
+        button.onclick=()=>{
+            dialog.close();dialog.remove();
+            if(!isGameOver&&!isAnimating&&!isEditing&&!isAiThinking&&legalMoves.includes(move)) executeMoveStepByStep(move);
+        };
+        dialog.append(button);
+    }
+    const cancel=document.createElement('button');
+    cancel.type='button';cancel.className='seg-btn';
+    cancel.textContent=fr?'Annuler':'إلغاء';
+    cancel.onclick=()=>dialog.close();dialog.append(cancel);
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    document.body.append(dialog);dialog.showModal();
+}
+
 function handleSquareClick(r, c) {
     if (!isDarkSquareCheck(r, c)) return;
 
@@ -745,8 +783,8 @@ function handleSquareClick(r, c) {
     if (selectedSquare) {
         const matchingMoves = legalMoves.filter(m => m.fromRow === selectedSquare.r && m.fromCol === selectedSquare.c && m.toRow === r && m.toCol === c);
         if (matchingMoves.length > 0) {
-            matchingMoves.sort((a, b) => b.captures.length - a.captures.length);
-            executeMoveStepByStep(matchingMoves[0]);
+            if (matchingMoves.length===1) executeMoveStepByStep(matchingMoves[0]);
+            else chooseCaptureRoute(matchingMoves);
             return;
         }
     }
@@ -905,7 +943,7 @@ function updateStatus() {
     }
 }
 
-// قانون إجبارية أكل أكبر عدد (Maximum Capture Rule)
+// Any complete capture route is legal; a quiet move is not.
 function getAllLegalMoves(b, player, isSearch = false) {
     let captureMoves = [], normalMoves = [];
     for (let r = 0; r < BOARD_SIZE; r++) {
@@ -917,15 +955,7 @@ function getAllLegalMoves(b, player, isSearch = false) {
             else if (captureMoves.length === 0) normalMoves.push(...getNormalMovesForPiece(b, r, c, p));
         }
     }
-    if (captureMoves.length > 0) {
-        let maxCapCount = 0;
-        for (let i = 0; i < captureMoves.length; i++) {
-            if (captureMoves[i].captures.length > maxCapCount) {
-                maxCapCount = captureMoves[i].captures.length;
-            }
-        }
-        return captureMoves.filter(m => m.captures.length === maxCapCount);
-    }
+    if (captureMoves.length > 0) return captureMoves;
     return normalMoves;
 }
 
@@ -950,7 +980,6 @@ function getNormalMovesForPiece(b, r, c, piece) {
 }
 
 function getCapturesForPiece(b, r, c, piece, alreadyCaptured, stepsSoFar, isSearch = false) {
-    if (alreadyCaptured.length >= 12) return [];
     const results = [], isKing = Math.abs(piece) === 2, player = piece > 0 ? 1 : -1, forwardDir = player > 0 ? -1 : 1;
     
     if (!isKing) {
@@ -1075,7 +1104,7 @@ function makeAIMove() {
  if (!window.DamaNative) { isAiThinking=false; alert('محرك C++ غير متاح. التطبيق لا يستعمل ذكاء JavaScript بديل.'); updateStatus(); return; }
  if (isGameOver || isEditing || currentPlayer !== P2) return;
  const flat=board.flat();
- window.DamaNative.solve(nativeRequestGeneration + '|' + [BOARD_SIZE,P2,Number(document.getElementById('ai-time').value)||2800,difficultyLevel,...flat].join(' '));
+ window.DamaNative.solve(nativeRequestGeneration + '|' + [BOARD_SIZE,P2,(Number(document.getElementById('ai-time').value)||(difficultyLevel===8?10000:3000)),difficultyLevel,...flat].join(' '));
 }
 window.damaNativeResult=function(envelope){
  try {
@@ -1091,7 +1120,7 @@ window.damaNativeResult=function(envelope){
   const pathLen=parts[i++];const path=parts.slice(i,i+pathLen);i+=pathLen;
   lastSearchDepth=parts[i++]||0;
   if(parts.length < i+4) throw new Error('Native engine protocol outdated: install the updated APK');
-  const candidate=legalMoves.find(m=>m.fromRow*BOARD_SIZE+m.fromCol===from && m.toRow*BOARD_SIZE+m.toCol===to && m.captures.length===caps.length && m.captures.every((c,j)=>c.r*BOARD_SIZE+c.c===caps[j]));
+  const candidate=legalMoves.find(m=>m.fromRow*BOARD_SIZE+m.fromCol===from && m.toRow*BOARD_SIZE+m.toCol===to && m.captures.length===caps.length && m.captures.every((c,j)=>c.r*BOARD_SIZE+c.c===caps[j]) && (!num || (m.steps.length===pathLen && m.steps.every((step,j)=>step.landR*BOARD_SIZE+step.landC===path[j]))));
   if (!candidate) throw new Error('Native move not in legal moves');
   isAiThinking=false;executeMoveStepByStep(candidate);
  }catch(err){console.error(err);isAiThinking=false;updateStatus();alert('خطأ محرك C++: '+err.message);}
@@ -1163,9 +1192,9 @@ async function startSavedGame() {
     configureBoardPreset([1,2,3,4].includes(s.preset) ? s.preset : 1);
     currentRotation = [0,90,180,270].includes(s.rotation) ? s.rotation : 0;
     gameMode = ['ai','2p'].includes(s.mode) ? s.mode : 'ai';
-    const availableDifficulties = [2,3,4,5,6,7];
-    // Old Easy saves migrate to Medium; no removed button is accessed.
-    difficultyLevel = s.difficulty === 1 ? 2 : (availableDifficulties.includes(s.difficulty) ? s.difficulty : 5);
+    const availableDifficulties = [8,3,4,5,6,7];
+    // Legacy Easy/Medium settings migrate to Defender; the board stays saved.
+    difficultyLevel = [1,2].includes(s.difficulty) ? 8 : (availableDifficulties.includes(s.difficulty) ? s.difficulty : 5);
     currentLang = ['ar','fr'].includes(s.lang) ? s.lang : 'ar';
     startingPlayer = [P1,P2].includes(s.startingPlayer) ? s.startingPlayer : P1;
     isColorOpen = s.colorOpen === true;
@@ -1178,7 +1207,7 @@ async function startSavedGame() {
     ['ai','2p'].forEach(mode => document.getElementById('mode-' + mode).classList.toggle('active', mode === gameMode));
     [P1,P2].forEach(p => document.getElementById(p === P1 ? 'start-p1' : 'start-p2').classList.toggle('active', p === startingPlayer));
     const time = document.getElementById('ai-time');
-    if (time && [500,1000,2000,3000].includes(s.aiTime)) time.value = String(s.aiTime);
+    if (time && [0,500,1000,2000,3000,6000,10000,15000,20000].includes(s.aiTime)) time.value = String(s.aiTime);
     if (s.customPieceColors === true && /^#[0-9a-f]{6}$/i.test(s.p1) && /^#[0-9a-f]{6}$/i.test(s.p2)) {
         document.getElementById('picker-p1').value = s.p1;
         document.getElementById('picker-p2').value = s.p2;

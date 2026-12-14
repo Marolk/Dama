@@ -2,7 +2,7 @@
 
 Android version 3.2-remontada, versionCode 5. Difficulty buttons are ordered
 2, 3, 4, 5, 6, 7. Easy (1) is removed from selection; its saved settings migrate
-to Medium (2) without resetting the board. Other saved difficulty IDs are stable.
+to Defender (8) without resetting the board. Other saved difficulty IDs are stable.
 
 ## Actual engine behavior
 
@@ -12,7 +12,7 @@ Existing Android strategies 2–6 and browser strategies 2–5 keep their search
 Browser strategy 6 now uses the Android Impossible engine as well.
 
 - Full-window root comparisons at equal completed depth; partial iterations
-  are discarded on timeout. Existing 0.5/1/2/3-second Android settings remain.
+  are discarded on timeout. The Android selector supports 0.5–20 seconds and Auto.
 - Negamax/PVS against adversarial replies, capture quiescence without stand-pat
   during mandatory captures, and bounded extensions after offers/promotions.
 - Three extension credits per line, four when the starting side has at most

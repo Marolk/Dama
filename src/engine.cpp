@@ -39,7 +39,7 @@ void captures(Position& p,int at,int piece,Move& m,std::array<bool,100>& taken,s
 std::vector<Move> legal(Position p){
  std::vector<Move> out;std::array<bool,100> taken{};
  for(int i=0;i<p.n*p.n;i++)if(p.b[i]*p.side>0){Move m;m.from=m.to=i;captures(p,i,p.b[i],m,taken,out);}
- if(!out.empty()){size_t mx=0;for(auto&m:out)mx=std::max(mx,m.caps.size());std::erase_if(out,[&](auto&m){return m.caps.size()!=mx;});return out;}
+ if(!out.empty())return out;
  for(int i=0;i<p.n*p.n;i++)if(p.b[i]*p.side>0)for(int dr:{-1,1})for(int dc:{-1,1}){
   if(std::abs(p.b[i])==1&&dr!=(p.side>0?-1:1))continue;
   int r=i/p.n+dr,c=i%p.n+dc;
@@ -73,7 +73,7 @@ struct Search {
   }}catch(...){past.pop_back();throw;}past.pop_back();entry={h,depth,best,best<=original?-1:best>=b?1:0,bm};return best;
  }
  Result run(Position p,int milliseconds,int maxDepth,std::vector<uint64_t> previous={}){
-  Result result;past=std::move(previous);auto start=Clock::now();guard={false,start,0};auto moves=legal(p);result.draw=repetition(hash(p));if(moves.empty()||result.draw)return result;result.best=moves[0];guard={true,start+std::chrono::milliseconds(std::clamp(milliseconds,1,2800)),0};
+  Result result;past=std::move(previous);auto start=Clock::now();guard={false,start,0};auto moves=legal(p);result.draw=repetition(hash(p));if(moves.empty()||result.draw)return result;result.best=moves[0];guard={true,start+std::chrono::milliseconds(std::clamp(milliseconds,1,20000)),0};
   for(int d=1;d<=maxDepth;d++){std::vector<std::pair<int,Move>> scores;try{past.push_back(hash(p));for(auto&m:moves){int s=-search(apply(p,m),d-1,-32000,32000,1);scores.push_back({s,m});}past.pop_back();}catch(Timeout&){if(!past.empty()&&past.back()==hash(p))past.pop_back();break;}
    std::stable_sort(scores.begin(),scores.end(),[](auto&a,auto&b){return a.first>b.first;});result.best=scores[0].second;result.score=scores[0].first;result.depth=d;result.plans=scores;for(size_t i=0;i<moves.size();i++)moves[i]=scores[i].second;
    if(Clock::now()>=guard.end)break;
@@ -90,11 +90,11 @@ extern "C" const char* dama_request(const char* input){
  int strategy=0;in>>strategy;
  guard.active=false;auto moves=legal(p);std::ostringstream o;o<<"{\"version\":1,\"hash\":\""<<hash(p)<<"\",\"moves\":[";for(size_t i=0;i<moves.size();i++){if(i)o<<',';o<<moveJSON(moves[i],p.n);}o<<']';
  if(op==1){Search s;Result r;
- if(strategy>=6&&strategy<=7) {
+ if(strategy>=6&&strategy<=8) {
   auto start=Clock::now();native_engine::Board b;b.n=p.n;for(int i=0;i<p.n*p.n;i++)b.a[i]=p.b[i];b.bits();
   r.draw=std::count(previous.begin(),previous.end(),hash(p))>=2;
   if(!r.draw&&!moves.empty()) {
-   auto nr=strategy==7?native_engine::Remontada::choose(b,p.side,ms).result:native_engine::TrapMaster::choose(b,p.side,ms);
+   auto nr=strategy==8?native_engine::Defender::choose(b,p.side,ms):strategy==7?native_engine::Remontada::choose(b,p.side,ms).result:native_engine::TrapMaster::choose(b,p.side,ms);
    r.best={nr.best.from,nr.best.to,nr.best.caps,nr.best.path};r.depth=nr.depth;r.score=nr.score;r.nodes=nr.nodes;
   }
   r.ms=std::chrono::duration<double,std::milli>(Clock::now()-start).count();

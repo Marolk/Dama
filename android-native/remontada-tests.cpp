@@ -26,17 +26,20 @@ int main() {
  assert(a.result.best.from==17&&a.result.best.to==10&&a.result.score>0&&a.extensions>0);
  for(auto&r:moves(applyMove(b,a.result.best),-1)) {
   assert(r.caps.size()==1);auto after=applyMove(applyMove(b,a.result.best),r);
-  for(auto&c:moves(after,1))assert(c.caps.size()==3);
+  const auto counters=moves(after,1);assert(any_of(counters.begin(),counters.end(),[](const auto&c){return c.caps.size()==3;}));
  }
  std::cout<<"PASS level7: 3-vs-6 offer; every forced reply permits triple countercapture (exchange proof, not full-game proof)\n";
  Board multi;multi.n=8;
  for(auto [i,v]:vector<pair<int,int>>{{3,-1},{8,-1},{10,-1},{17,1},{21,-1},{23,2},{39,1},{42,1},{49,-1}})multi.a[i]=v;
  multi.bits();auto sacrifice=Remontada::choose(multi,1,1500,6);bestScore(sacrifice);
- assert(sacrifice.result.depth==6&&sacrifice.result.best.from==42&&sacrifice.result.best.to==35);
- auto offered=applyMove(multi,sacrifice.result.best);
- for(auto&r:moves(offered,-1))assert(r.caps.size()==2);
- assert(sacrifice.result.score>0);
- std::cout<<"PASS level7: a two-piece sacrifice survives adversarial depth-six analysis\n";
+ assert(sacrifice.result.depth==6&&sacrifice.result.best.from==23&&sacrifice.result.best.to==58&&sacrifice.result.score>0);
+ const auto available=moves(multi,1);
+ const auto oldBait=find_if(available.begin(),available.end(),[](const auto&m){return m.from==42&&m.to==35;});
+ assert(oldBait!=available.end());
+ const auto alternatives=moves(applyMove(multi,*oldBait),-1);
+ assert(any_of(alternatives.begin(),alternatives.end(),[](const auto&m){return m.caps.size()==1;}));
+ assert(any_of(alternatives.begin(),alternatives.end(),[](const auto&m){return m.caps.size()==2;}));
+ std::cout<<"PASS level7: rejects the old two-piece bait when a shorter opponent capture is legal\n";
  Board danger;danger.n=8;danger.a[42]=2;danger.a[19]=-1;danger.bits();
  auto safe=Remontada::choose(danger,1,150);bestScore(safe);
  assert(safe.result.best.to!=28);assert(forcedWin(applyMove(danger,safe.result.best),-1,1,4));

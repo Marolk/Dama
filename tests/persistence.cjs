@@ -100,7 +100,7 @@ async function runPersistentProfileTest(type, target) {
         context = await type.launchPersistentContext(profile,launchOptions());
         let page = context.pages()[0] || await context.newPage();
         await page.goto(target); await ready(page);
-        await page.evaluate(() => {setMode('2p');setLang('fr');setDiff(2);rotateBoard(180);});
+        await page.evaluate(() => {setMode('2p');setLang('fr');setDiff(8);rotateBoard(180);});
         const expected = await state(page);
         await context.close(); context = null;
         context = await type.launchPersistentContext(profile,launchOptions());

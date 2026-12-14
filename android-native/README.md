@@ -9,7 +9,7 @@ No target piece count or artificial handicap is imposed. An offered piece must s
 Request: boardSize side timeMs strength followed by boardSize² integer cells.
 - boardSize: 8 or 10; side: +1 or -1; cells: 0, ±1 pawn, ±2 king.
 - strength 1–5: original worker-count setting; strength 6: dedicated tactical search.
-- Search time clamps to 50–2900ms internally; the interface defaults to 3000ms.
+- Search time clamps to 50–20000ms internally; auto is 10 seconds for Defender and 3 seconds for other levels.
 
 Response: from to captureCount captures… pathCount landings… depth score nodes trapCode offeredCount.
 Existing UI fields remain in the same order. Extra metadata is appended.

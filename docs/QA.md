@@ -8,7 +8,7 @@ Audited original index.html (1080 lines), scripts, both workflows, repository hi
 - Original web workflow uploaded an artifact but did not deploy Pages.
 
 Local results:
-- Native C++20 rules, promotion-at-end, captured blockers, mandatory maximum capture, no moves, forward-only capture, repetition and budget: PASS.
+- Native C++20 rules, promotion-at-end, captured blockers, mandatory capture without a maximum-route requirement, no moves, forward-only capture, repetition and budget: PASS.
 - AddressSanitizer / UndefinedBehaviorSanitizer: PASS with leak detection disabled because this execution environment uses ptrace. Leak checking: NOT VERIFIED.
 - 404 native/WASM protocol comparisons: PASS.
 - 400 deterministic randomized comparisons against original UI legal generator: PASS (both board sizes and square parities).

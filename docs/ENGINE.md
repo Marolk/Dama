@@ -3,7 +3,7 @@
 The C++ source is authoritative for both legal UI moves and AI search. JavaScript only handles rendering, animation, worker messages and game-history hashes. No JavaScript AI fallback exists. The old UI generator is retained only in tests/reference-rules.js, not shipped.
 
 ## Rules
-Original presets: 8×8 / 12 pieces or 10×10 / 15 pieces, three starting rows, either dark-square parity. Positive player moves upward; negative player downward. Men move and capture forward only. Kings fly in all four diagonal directions. Captures are compulsory and globally maximum by number. Captured pieces block until sequence completion; promotion occurs only at turn end. Removed original artificial twelve-capture cap. Threefold repetition (board plus side) is a draw, including within search.
+Original presets: 8×8 / 12 pieces or 10×10 / 15 pieces, three starting rows, either dark-square parity. Positive player moves upward; negative player downward. Men move and capture forward only. Kings fly in all four diagonal directions. Captures are compulsory; any complete route is legal, regardless of length. Captured pieces block until sequence completion; promotion occurs only at turn end. Removed original artificial twelve-capture cap. Threefold repetition (board plus side) is a draw, including within search.
 
 ## Protocol v1
 Worker input: `{id, op:0|1, board:number[][], player:1|-1, difficulty:1..5, history:string[]}`. `op=0` generates legal moves; `op=1` searches. History excludes current position and contains decimal 64-bit hashes as strings (never JS numbers).
